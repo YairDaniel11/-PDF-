@@ -106,7 +106,7 @@ def run(page, base, ix, errors):
     page.keyboard.press("Enter")
     cards = page.locator(".result-card")
     expect(cards).to_have_count(2, timeout=15000)
-    expect(page.locator(".result-card mark").first).to_have_text("והשבת")
+    expect(page.locator(".result-card", has_text="ספר ראשון").locator("mark")).to_have_text("והשבת")
     # שם קובץ זדוני מוצג כטקסט ולא כ-HTML
     expect(page.locator(".result-title", has_text="<img src=x onerror=window.hacked=1>.pdf")).to_have_count(1)
     assert page.evaluate("window.hacked") is None
