@@ -1,0 +1,10 @@
+flask
+PyMuPDF
+pywebview
+pythonnet
+pytesseract
+pyautogui
+Pillow
+pyscreeze
+pygetwindow
+pyinstaller
