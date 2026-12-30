@@ -670,7 +670,8 @@ function resultCard(r) {
   const box = el('div', { class: 'preview-box' });
   const open = () => openBook(r.id, r.page, state.lastQuery.q, state.lastQuery.combine);
   const actions = el('div', { class: 'preview-actions' },
-    el('button', { class: 'btn btn-primary btn-small', type: 'button', text: 'פתח את הספר בעמוד הזה', onclick: (e) => { e.stopPropagation(); open(); } }));
+    el('button', { class: 'btn btn-primary btn-small', type: 'button', text: 'פתח את הספר בעמוד הזה', onclick: (e) => { e.stopPropagation(); open(); } }),
+    el('button', { class: 'btn btn-small', type: 'button', text: 'סגירת התצוגה', onclick: (e) => { e.stopPropagation(); card.classList.remove('expanded'); } }));
   const card = el('div', { class: 'result-card', tabindex: '0' },
     el('div', { class: 'result-head' },
       el('div', { class: 'result-title', text: r.name }),
@@ -679,10 +680,10 @@ function resultCard(r) {
     snip, actions, box);
   card.addEventListener('dblclick', (e) => { e.preventDefault(); open(); });
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+  // לחיצה על כרטיס פתוח לא סוגרת אותו, כדי שלחיצה כפולה לא תזיז את הכרטיס מתחת לעכבר
   card.addEventListener('click', () => {
-    const was = card.classList.contains('expanded');
+    if (card.classList.contains('expanded')) return;
     document.querySelectorAll('.result-card.expanded').forEach((c) => c.classList.remove('expanded'));
-    if (was) return;
     card.classList.add('expanded');
     if (!box.firstChild) {
       const p = new URLSearchParams({ q: state.lastQuery.q, combine: state.lastQuery.combine });
