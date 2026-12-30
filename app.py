@@ -123,7 +123,7 @@ def main():
     import server
 
     db = database.Database(config.DB_PATH)
-    ix = indexer.Indexer(db, config.TREE_FILE)
+    ix = indexer.Indexer(db, config.TREE_FILE, ocr=lambda: server.ocr_options(cfg))
     state = server.State(db, ix, cfg, port)
     app = server.create_app(state)
     url = "http://127.0.0.1:%d/" % port

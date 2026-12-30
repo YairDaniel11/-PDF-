@@ -18,6 +18,7 @@ CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 TREE_FILE = os.path.join(DATA_DIR, "tree.json")
 LOG_FILE = os.path.join(DATA_DIR, "app.log")
 BROWSER_PROFILE = os.path.join(DATA_DIR, "browser-profile")
+TESSDATA_DIR = os.path.join(DATA_DIR, "tessdata")  # קובצי שפה לזיהוי טקסט (OCR), אופציונלי
 
 if getattr(sys, "frozen", False):
     BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
@@ -32,6 +33,8 @@ DEFAULTS = {
     "theme_mode": 0,       # 0 בהירה, 1 כהה, 2 לילה (היפוך צבעים בתוך ה-PDF)
     "auto_index": True,    # אינדוקס ברקע מיד אחרי הסריקה
     "port": DEFAULT_PORT,
+    "ocr_enabled": False,  # זיהוי טקסט בספרים סרוקים, רק אם המשתמש בחר
+    "ocr_lang": "heb",
 }
 
 _lock = threading.Lock()

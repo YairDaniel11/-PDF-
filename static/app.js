@@ -126,6 +126,8 @@ function bindUi() {
   $('btn-about').addEventListener('click', () => showModal('about-modal'));
   $('btn-clear-index').addEventListener('click', clearIndex);
   $('btn-backup').addEventListener('click', backupIndex);
+  $('btn-ocr-download').addEventListener('click', downloadOcr);
+  $('btn-ocr-folder').addEventListener('click', () => api('/api/ocr/folder', {}).catch(() => {}));
   $('btn-restore').addEventListener('click', restoreIndex);
   $('btn-problems').addEventListener('click', showProblems);
   $('btn-clear-history').addEventListener('click', clearHistory);
@@ -197,12 +199,13 @@ function updateIndexUi(ix, counts) {
   const mini = $('idx-mini');
   if (ix.is_indexing && ix.total_files) {
     const pct = Math.floor((ix.processed / ix.total_files) * 100);
+    const what = ix.ocr ? 'מזהה טקסט בספרים סרוקים' : 'מאנדקס';
     mini.hidden = false;
-    mini.textContent = `מאנדקס ${pct}%`;
-    mini.title = `מאנדקס ספרים לחיפוש: ${ix.processed} מתוך ${ix.total_files}`;
+    mini.textContent = ix.ocr ? `זיהוי טקסט ${ix.processed}/${ix.total_files}` : `מאנדקס ${pct}%`;
+    mini.title = `${what}: ${ix.processed} מתוך ${ix.total_files}`;
     $('idx-status').hidden = false;
     $('idx-bar').style.width = pct + '%';
-    $('idx-msg').textContent = `מאנדקס: ${ix.current || '...'} (${ix.processed}/${ix.total_files})`;
+    $('idx-msg').textContent = `${what}: ${ix.current || '...'} (${ix.processed}/${ix.total_files})`;
   } else {
     mini.hidden = true;
     $('idx-status').hidden = true;
@@ -699,6 +702,7 @@ function openSettings(addNow) {
   state.editPaths = [...state.paths];
   $('opt-auto-index').checked = state.autoIndex;
   $('opt-new-tab').checked = state.newTab;
+  loadOcr();
   renderPaths();
   highlightTheme();
   showModal('settings-modal');
@@ -747,7 +751,11 @@ function setTheme(m) {
 }
 
 async function saveSettings() {
-  const res = await api('/api/settings', { paths: state.editPaths, theme_mode: state.theme, auto_index: $('opt-auto-index').checked });
+  const settings = { paths: state.editPaths, theme_mode: state.theme, auto_index: $('opt-auto-index').checked,
+    ocr_enabled: $('opt-ocr').checked };
+  if ($('opt-ocr-lang').value) settings.ocr_lang = $('opt-ocr-lang').value;
+  const res = await api('/api/settings', settings);
+  setTimeout(pollStatus, 800);
   state.paths = res.paths;
   state.autoIndex = $('opt-auto-index').checked;
   state.newTab = $('opt-new-tab').checked;
@@ -799,4 +807,33 @@ async function restoreIndex() {
     await loadFavorites();
     refreshLibrary(true);
   } else st.textContent = r.status === 'cancel' ? '' : 'השחזור נכשל: ' + (r.message || '');
+}
+
+// ---------- זיהוי טקסט (OCR) ----------
+async function loadOcr() {
+  let o;
+  try { o = await api('/api/ocr'); } catch (e) { return; }
+  $('opt-ocr').checked = o.enabled;
+  const sel = $('opt-ocr-lang');
+  sel.textContent = '';
+  const langs = o.languages.slice();
+  if (langs.includes('heb') && langs.includes('eng')) langs.push('heb+eng');
+  langs.forEach((l) => sel.append(el('option', { value: l, text: l === 'heb' ? 'עברית (heb)' : l === 'heb+eng' ? 'עברית ואנגלית' : l })));
+  if (langs.includes(o.lang)) sel.value = o.lang;
+  sel.disabled = !langs.length;
+  const hasHeb = o.languages.includes('heb');
+  $('ocr-state').textContent = hasHeb ? 'קובץ השפה העברית מותקן.' : 'קובץ השפה העברית עוד לא הורד.';
+  $('btn-ocr-download').hidden = hasHeb;
+}
+
+async function downloadOcr() {
+  const b = $('btn-ocr-download');
+  b.disabled = true;
+  $('ocr-state').textContent = 'מוריד...';
+  try {
+    const r = await api('/api/ocr/download', { lang: 'heb' });
+    if (r.status !== 'ok') $('ocr-state').textContent = r.message || 'ההורדה נכשלה.';
+    else { await loadOcr(); $('opt-ocr').checked = true; }
+  } catch (e) { $('ocr-state').textContent = 'ההורדה נכשלה.'; }
+  b.disabled = false;
 }

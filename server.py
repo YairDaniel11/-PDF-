@@ -25,6 +25,25 @@ log = logging.getLogger("server")
 _fitz_lock = threading.Lock()  # PyMuPDF לא בטוחה לכמה חוטים
 
 
+OCR_MODELS = {
+    # קובץ השפה העברית של Tesseract (tessdata_best, רישיון Apache-2.0). כ-3.7 מגה.
+    "heb": ("https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/heb.traineddata",
+            "dbaa827aea6bc21215638447f17783a1004987c2d0bf5573d111fee397abdae5"),
+}
+
+
+def ocr_options(cfg):
+    """(תיקיית tessdata, שפה) אם זיהוי טקסט מופעל ויש קובץ שפה מתאים, אחרת None."""
+    if not cfg.get("ocr_enabled"):
+        return None
+    lang = cfg.get("ocr_lang") or "heb"
+    have = set(idx.ocr_languages(config.TESSDATA_DIR))
+    parts = [x for x in lang.split("+") if x]
+    if not parts or not all(x in have for x in parts):
+        return None
+    return config.TESSDATA_DIR, "+".join(parts)
+
+
 class State:
     def __init__(self, db, indexer, cfg, port):
         self.db = db
@@ -265,6 +284,52 @@ def create_app(state):
         threading.Thread(target=lambda: state.indexer.scan(state.cfg["root_paths"]), daemon=True).start()
         return jsonify(status="ok")
 
+    # ---------- זיהוי טקסט (OCR), אופציונלי ----------
+    @app.route("/api/ocr")
+    def api_ocr():
+        return jsonify(enabled=bool(state.cfg.get("ocr_enabled")), lang=state.cfg.get("ocr_lang", "heb"),
+                       languages=idx.ocr_languages(config.TESSDATA_DIR),
+                       ready=ocr_options(dict(state.cfg, ocr_enabled=True)) is not None,
+                       folder=config.TESSDATA_DIR)
+
+    @app.route("/api/ocr/download", methods=["POST"])
+    def api_ocr_download():
+        """מוריד את קובץ השפה העברית, ובודק שהוא זהה לקובץ המקורי (sha256)."""
+        import hashlib
+        import urllib.request
+        name = body().get("lang", "heb")
+        if name not in OCR_MODELS:
+            abort(400)
+        url, sha = OCR_MODELS[name]
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r:
+                data = r.read(50 * 1024 * 1024)
+        except Exception as e:
+            log.warning("ocr download failed: %s", e)
+            return jsonify(status="error", message="ההורדה נכשלה. בדקו את החיבור לאינטרנט.")
+        if hashlib.sha256(data).hexdigest() != sha:
+            return jsonify(status="error", message="הקובץ שהורד אינו תקין.")
+        os.makedirs(config.TESSDATA_DIR, exist_ok=True)
+        tmp = os.path.join(config.TESSDATA_DIR, name + ".traineddata.tmp")
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, os.path.join(config.TESSDATA_DIR, name + ".traineddata"))
+        return jsonify(status="ok", languages=idx.ocr_languages(config.TESSDATA_DIR))
+
+    @app.route("/api/ocr/folder", methods=["POST"])
+    def api_ocr_folder():
+        """פותח את תיקיית קובצי השפה, כדי להוסיף מודלים (למשל לכתב רש"י)."""
+        os.makedirs(config.TESSDATA_DIR, exist_ok=True)
+        try:
+            import subprocess
+            if os.name == "nt":
+                os.startfile(config.TESSDATA_DIR)
+            else:
+                subprocess.Popen(["xdg-open", config.TESSDATA_DIR])
+        except OSError:
+            abort(500)
+        return jsonify(status="ok")
+
     @app.route("/api/problems")
     def api_problems():
         with state.db.read() as conn:
@@ -295,6 +360,7 @@ def create_app(state):
         return jsonify(id=fid, name=row["filename"], folder=row["folder"], path=row["path"],
                        status=row["status"], pages=row["page_count"],
                        reversed=bool(row["flags"] & dbm.FLAG_REVERSED),
+                       ocr=bool(row["flags"] & dbm.FLAG_OCR),
                        last_page=h["page"] if h else 1, favorite=bool(fav))
 
     @app.route("/api/reveal", methods=["POST"])
@@ -408,7 +474,20 @@ def create_app(state):
             state.cfg["theme_mode"] = b["theme_mode"]
         if "auto_index" in b:
             state.cfg["auto_index"] = bool(b["auto_index"])
+        ocr_turned_on = False
+        if "ocr_enabled" in b:
+            ocr_turned_on = bool(b["ocr_enabled"]) and not state.cfg.get("ocr_enabled")
+            state.cfg["ocr_enabled"] = bool(b["ocr_enabled"])
+        if isinstance(b.get("ocr_lang"), str) and all(x.isalnum() or x in "_-+" for x in b["ocr_lang"]):
+            if b["ocr_lang"] != state.cfg.get("ocr_lang"):
+                ocr_turned_on = ocr_turned_on or bool(state.cfg.get("ocr_enabled"))
+                with state.db.write() as conn:  # שפה אחרת: מנסים שוב את הספרים שלא זוהו
+                    conn.execute("UPDATE files SET flags=flags & ~? WHERE status=?",
+                                 (dbm.FLAG_OCR_TRIED, dbm.ST_NO_TEXT))
+            state.cfg["ocr_lang"] = b["ocr_lang"]
         config.save_config(state.cfg)
+        if ocr_turned_on and not changed_paths and ocr_options(state.cfg):
+            threading.Thread(target=state.indexer.index, daemon=True).start()
         return jsonify(status="ok", paths=state.cfg["root_paths"], rescan=changed_paths)
 
     @app.route("/api/check_path", methods=["POST"])

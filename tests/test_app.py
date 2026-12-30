@@ -290,3 +290,32 @@ def test_export_csv(client):
 
 def teardown_module(module):
     shutil.rmtree(TMP, ignore_errors=True)
+
+
+TESSDATA = os.environ.get("APDF_TESSDATA", "")
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(TESSDATA, "heb.traineddata")),
+                    reason="אין קובץ שפה עברית לזיהוי טקסט")
+def test_ocr_scanned_book(tmp_path):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    src = fitz.open()
+    pg = src.new_page()
+    pg.insert_htmlbox(fitz.Rect(40, 40, 550, 800), '<p dir="rtl" style="font-size:22px">בראשית ברא אלהים את השמים ואת הארץ</p>')
+    pix = pg.get_pixmap(dpi=200)
+    scan = fitz.open()
+    sp = scan.new_page(width=pg.rect.width, height=pg.rect.height)
+    sp.insert_image(sp.rect, pixmap=pix)
+    scan.save(str(lib / "סרוק.pdf"))
+    db = database.Database(str(tmp_path / "o.db"))
+    ix = indexer.Indexer(db, str(tmp_path / "tree.json"))
+    ix.scan([str(lib)])
+    ix.index()
+    assert results(db, "השמים") == []
+    ix.ocr = lambda: (TESSDATA, "heb")
+    ix.index()
+    assert ("סרוק.pdf", 1) in results(db, "השמים")
+    with db.read() as conn:
+        flags = conn.execute("SELECT flags FROM files").fetchone()[0]
+    assert flags & database.FLAG_OCR

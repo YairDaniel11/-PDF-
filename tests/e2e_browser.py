@@ -63,65 +63,71 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 900})
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(base)
-
-        # סריקה ואינדוקס אוטומטיים, ואז העץ מציג את התיקייה
-        expect(page.locator("#stats")).to_have_text("2 ספרים", timeout=30000)
-        page.locator(".tree-item", has_text="ספרים").first.wait_for()
-        page.locator(".tree-item[data-id]", has_text="ספר ראשון").click()
-
-        frame = page.frame_locator("#frames iframe")
-        expect(frame.locator("#v-total")).to_have_text("/ 3", timeout=30000)
-        expect(frame.locator(".textLayer").first).to_contain_text("עמוד ראשון", timeout=30000)
-        # תוכן עניינים
-        frame.locator("#v-outline").click()
-        expect(frame.locator(".ol-item", has_text="פרק שבת")).to_be_visible()
-        frame.locator(".ol-item", has_text="פרק שבת").click()
-        expect(frame.locator("#v-page")).to_have_value("2", timeout=10000)
-        time.sleep(2)  # שמירת העמוד האחרון (debounce)
-
-        # חיפוש בתוכן
-        for _ in range(60):
-            if not ix.index_status["is_indexing"] and ix.index_status["done"]:
-                break
-            time.sleep(0.5)
-        page.locator("#btn-search").click()
-        page.fill("#query", "שבת")
-        page.keyboard.press("Enter")
-        cards = page.locator(".result-card")
-        expect(cards).to_have_count(2, timeout=15000)
-        expect(page.locator(".result-card mark").first).to_have_text("והשבת")
-        # שם קובץ זדוני מוצג כטקסט ולא כ-HTML
-        expect(page.locator(".result-title", has_text="<img src=x onerror=window.hacked=1>.pdf")).to_have_count(1)
-        assert page.evaluate("window.hacked") is None
-        card = page.locator(".result-card", has_text="ספר ראשון")
-        card.click()
-        img = card.locator(".preview-box img")
-        expect(img).to_be_visible(timeout=15000)
-        page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=img.element_handle(), timeout=15000)
-        card.dblclick()
-        expect(frame.locator("#v-find-count")).to_contain_text("מתוך", timeout=20000)
-        expect(frame.locator(".textLayer .highlight").first).to_be_visible(timeout=20000)
-
-        # העמוד האחרון נשמר
-        hist = page.evaluate("fetch('/api/history').then(r => r.json())")
-        assert hist and hist[0]["page"] == 2, hist
-
-        # ערכת לילה
-        page.locator("#btn-settings").click()
-        page.locator(".theme-btn[data-theme='2']").click()
-        page.locator("#btn-save-settings").click()
-        assert "t-2" in frame.locator("body").get_attribute("class")
-        page.screenshot(path=os.path.join(ROOT, "e2e-screenshot.png"))
-        browser.close()
-
+        try:
+            run(page, base, ix, errors)
+        finally:
+            page.screenshot(path=os.path.join(ROOT, "e2e-screenshot.png"))
+            browser.close()
     bad = [e for e in errors if "favicon" not in e]
     if bad:
         print("console errors:\n" + "\n".join(bad))
         sys.exit(1)
     print("e2e ok")
+
+
+def run(page, base, ix, errors):
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base)
+
+    # סריקה ואינדוקס אוטומטיים, ואז העץ מציג את התיקייה
+    expect(page.locator("#stats")).to_have_text("2 ספרים", timeout=30000)
+    folder = page.locator(".tree-item:not([data-id])", has_text="ספרים").first
+    folder.click()
+    page.locator(".tree-item[data-id]", has_text="ספר ראשון").click()
+
+    frame = page.frame_locator("#frames iframe")
+    expect(frame.locator("#v-total")).to_have_text("/ 3", timeout=30000)
+    expect(frame.locator(".textLayer").first).to_contain_text("עמוד ראשון", timeout=30000)
+    # תוכן עניינים
+    frame.locator("#v-outline").click()
+    expect(frame.locator(".ol-item", has_text="פרק שבת")).to_be_visible()
+    frame.locator(".ol-item", has_text="פרק שבת").click()
+    expect(frame.locator("#v-page")).to_have_value("2", timeout=10000)
+    time.sleep(2)  # שמירת העמוד האחרון (debounce)
+
+    # חיפוש בתוכן
+    for _ in range(60):
+        if not ix.index_status["is_indexing"] and ix.index_status["done"]:
+            break
+        time.sleep(0.5)
+    page.locator("#btn-search").click()
+    page.fill("#query", "שבת")
+    page.keyboard.press("Enter")
+    cards = page.locator(".result-card")
+    expect(cards).to_have_count(2, timeout=15000)
+    expect(page.locator(".result-card mark").first).to_have_text("והשבת")
+    # שם קובץ זדוני מוצג כטקסט ולא כ-HTML
+    expect(page.locator(".result-title", has_text="<img src=x onerror=window.hacked=1>.pdf")).to_have_count(1)
+    assert page.evaluate("window.hacked") is None
+    card = page.locator(".result-card", has_text="ספר ראשון")
+    card.click()
+    img = card.locator(".preview-box img")
+    expect(img).to_be_visible(timeout=15000)
+    page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=img.element_handle(), timeout=15000)
+    card.dblclick()
+    expect(frame.locator("#v-find-count")).to_contain_text("מתוך", timeout=20000)
+    expect(frame.locator(".textLayer .highlight").first).to_be_visible(timeout=20000)
+
+    # העמוד האחרון נשמר
+    hist = page.evaluate("fetch('/api/history').then(r => r.json())")
+    assert hist and hist[0]["page"] == 2, hist
+
+    # ערכת לילה
+    page.locator("#btn-settings").click()
+    page.locator(".theme-btn[data-theme='2']").click()
+    page.locator("#btn-save-settings").click()
+    assert "t-2" in frame.locator("body").get_attribute("class")
 
 
 if __name__ == "__main__":

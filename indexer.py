@@ -105,17 +105,63 @@ def extract_pdf_text(path):
         return dbm.ST_ERROR, 0, [], str(e)[:300], 0
 
 
+OCR_DPI = 250
+
+
+def extract_ocr_text(path, tessdata, lang):
+    """זיהוי טקסט בספר סרוק בעזרת Tesseract שמובנה ב-PyMuPDF.
+    צריך רק את קובץ השפה (למשל heb.traineddata) בתיקייה tessdata."""
+    try:
+        import pymupdf as fitz
+    except ImportError:
+        import fitz
+    try:
+        fitz.TOOLS.mupdf_display_errors(False)
+    except Exception:
+        pass
+    try:
+        with fitz.open(path) as doc:
+            if doc.needs_pass:
+                return dbm.ST_ERROR, 0, [], "מוגן בסיסמה", dbm.FLAG_OCR_TRIED
+            pages = []
+            for i in range(doc.page_count):
+                try:
+                    page = doc.load_page(i)
+                    tp = page.get_textpage_ocr(language=lang, dpi=OCR_DPI, full=True, tessdata=tessdata)
+                    text = normalize(page.get_text("text", textpage=tp))
+                except Exception:
+                    continue
+                if len(text) > 3:
+                    pages.append((i + 1, text))
+            if not pages:
+                return dbm.ST_NO_TEXT, doc.page_count, [], None, dbm.FLAG_OCR_TRIED
+            return dbm.ST_INDEXED, doc.page_count, pages, None, dbm.FLAG_OCR | dbm.FLAG_OCR_TRIED
+    except Exception as e:
+        return dbm.ST_NO_TEXT, 0, [], str(e)[:300], dbm.FLAG_OCR_TRIED
+
+
+def ocr_languages(tessdata):
+    """רשימת קובצי השפה שיש בתיקייה (בלי הסיומת)."""
+    try:
+        return sorted(f[:-12] for f in os.listdir(tessdata) if f.endswith(".traineddata"))
+    except OSError:
+        return []
+
+
 # ---------------- המנוע ----------------
 class Indexer:
-    def __init__(self, db, tree_file):
+    def __init__(self, db, tree_file, ocr=None):
         self.db = db
         self.tree_file = tree_file
+        # ocr: פונקציה שמחזירה (תיקיית tessdata, שפה) כשזיהוי טקסט מופעל, או None
+        self.ocr = ocr
         self._scan_lock = threading.Lock()
         self._index_lock = threading.Lock()
         self._stop = threading.Event()
         self.scan_status = {"is_scanning": False, "done": False, "total_files": 0, "error": None}
         self.index_status = {"is_indexing": False, "done": False, "processed": 0,
-                             "total_files": 0, "current": "", "errors": 0, "no_text": 0}
+                             "total_files": 0, "current": "", "errors": 0, "no_text": 0,
+                             "ocr": False, "ocr_found": 0}
 
     # ----- סריקה -----
     def scan(self, root_paths):
@@ -199,15 +245,36 @@ class Indexer:
             return False
         self._stop.clear()
         st = self.index_status
-        st.update(is_indexing=True, done=False, processed=0, current="", errors=0, no_text=0)
+        st.update(is_indexing=True, done=False, processed=0, current="", errors=0, no_text=0,
+                  ocr=False, ocr_found=0)
         try:
             self._index()
+            if not self._stop.is_set():
+                self._ocr_pass()
         except Exception:
             log.exception("index failed")
         finally:
             st.update(is_indexing=False, done=True, current="")
             self._index_lock.release()
         return True
+
+    def _ocr_pass(self):
+        """ספרים סרוקים: זיהוי טקסט, רק אם המשתמש הפעיל ויש קובץ שפה."""
+        opts = self.ocr() if self.ocr else None
+        if not opts:
+            return
+        tessdata, lang = opts
+        with self.db.read() as conn:
+            tasks = [(r["id"], r["path"], r["filename"], r["mod_time"]) for r in conn.execute(
+                "SELECT id, path, filename, mod_time FROM files WHERE status=? AND (flags & ?)=0 ORDER BY size",
+                (dbm.ST_NO_TEXT, dbm.FLAG_OCR_TRIED))]
+        if not tasks:
+            return
+        st = self.index_status
+        st.update(ocr=True, processed=0, total_files=len(tasks), current="")
+        # זיהוי טקסט כבד: מעט תהליכים, כדי שהמחשב יישאר זמין
+        workers = max(1, min((os.cpu_count() or 2) // 2, 2))
+        self._run_pool(tasks, workers, lambda t: (extract_ocr_text, t[1], tessdata, lang))
 
     def _index(self):
         st = self.index_status
@@ -218,6 +285,11 @@ class Indexer:
         if not tasks:
             return
         workers = max(1, min((os.cpu_count() or 2) - 1, 4))
+        self._run_pool(tasks, workers, lambda t: (extract_pdf_text, t[1]))
+
+    def _run_pool(self, tasks, workers, job):
+        """מריץ עבודה על רשימת קבצים בתהליכים נפרדים, ושורד קריסה של תהליך."""
+        ocr_mode = self.index_status.get("ocr")
         queue = list(reversed(tasks))  # pop() מהסוף = הקטנים קודם
         while queue and not self._stop.is_set():
             pool = cf.ProcessPoolExecutor(max_workers=workers, initializer=_lower_priority)
@@ -227,7 +299,8 @@ class Indexer:
                 while (queue or running) and not self._stop.is_set():
                     while queue and len(running) < workers * 2:
                         t = queue.pop()
-                        running[pool.submit(extract_pdf_text, t[1])] = t
+                        fn, *args = job(t)
+                        running[pool.submit(fn, *args)] = t
                     done, _ = cf.wait(list(running), timeout=0.5, return_when=cf.FIRST_COMPLETED)
                     for fut in done:
                         t = running.pop(fut)
@@ -251,12 +324,19 @@ class Indexer:
             if not broken:
                 break
             with self.db.read() as conn:  # בונים מחדש את התור ממה שעוד ממתין
-                queue = [(r["id"], r["path"], r["filename"], r["mod_time"]) for r in conn.execute(
-                    "SELECT id, path, filename, mod_time FROM files WHERE status=0 ORDER BY size DESC")]
+                if ocr_mode:
+                    sql = ("SELECT id, path, filename, mod_time FROM files WHERE status=%d AND (flags & %d)=0 "
+                           "ORDER BY size DESC" % (dbm.ST_NO_TEXT, dbm.FLAG_OCR_TRIED))
+                else:
+                    sql = "SELECT id, path, filename, mod_time FROM files WHERE status=0 ORDER BY size DESC"
+                queue = [(r["id"], r["path"], r["filename"], r["mod_time"]) for r in conn.execute(sql)]
 
     def _crashed(self, t):
         fid = t[0]
         with self.db.write() as conn:
+            if self.index_status.get("ocr"):  # קריסה בזיהוי טקסט: לא מנסים שוב את הספר הזה
+                conn.execute("UPDATE files SET flags=flags|? WHERE id=?", (dbm.FLAG_OCR_TRIED, fid))
+                return
             conn.execute("UPDATE files SET attempts=attempts+1 WHERE id=?", (fid,))
             conn.execute("UPDATE files SET status=?, error=? WHERE id=? AND attempts>=?",
                          (dbm.ST_ERROR, "הקובץ הפיל את מנוע הקריאה", fid, MAX_ATTEMPTS))
@@ -278,6 +358,8 @@ class Indexer:
                          (status, count, err, flags, fid))
         st["processed"] += 1
         st["current"] = name
+        if flags & dbm.FLAG_OCR:
+            st["ocr_found"] += 1
         if status == dbm.ST_ERROR:
             st["errors"] += 1
             log.info("index error %s: %s", path, err)

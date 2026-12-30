@@ -27,7 +27,10 @@ jobs:
           python tools/fetch_pdfjs.py
           python -m playwright install --with-deps chromium
       - name: Unit tests
-        run: python -m pytest -q tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/tessdata"
+          curl -sSL -o "$RUNNER_TEMP/tessdata/heb.traineddata" https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/heb.traineddata
+          APDF_TESSDATA="$RUNNER_TEMP/tessdata" python -m pytest -q tests
       - name: Browser test
         run: python tests/e2e_browser.py
       - uses: actions/upload-artifact@v4
