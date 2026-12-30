@@ -45,7 +45,7 @@ def main():
     make_pdf(os.path.join(lib, "ספר ראשון.pdf"),
              ["עמוד ראשון של הספר", "כאן כתוב והשבת היא מנוחה", "עמוד שלישי"],
              toc=[[1, "פתיחה", 1], [1, "פרק שבת", 2]])
-    make_pdf(os.path.join(lib, "<b>x</b>.pdf"), ["<script>window.hacked=1</script> שבת"])
+    make_pdf(os.path.join(lib, "<img src=x onerror=window.hacked=1>.pdf"), ["<script>window.hacked=1</script> שבת"])
 
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -94,7 +94,7 @@ def main():
         expect(cards).to_have_count(2, timeout=15000)
         expect(page.locator(".result-card mark").first).to_have_text("והשבת")
         # שם קובץ זדוני מוצג כטקסט ולא כ-HTML
-        expect(page.locator(".result-title", has_text="<b>x</b>.pdf")).to_have_count(1)
+        expect(page.locator(".result-title", has_text="<img src=x onerror=window.hacked=1>.pdf")).to_have_count(1)
         assert page.evaluate("window.hacked") is None
         card = page.locator(".result-card", has_text="ספר ראשון")
         card.click()
