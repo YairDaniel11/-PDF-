@@ -221,3 +221,7 @@ body.reading-mode .tabs { display: none; }
 #opt-distance { width: 56px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-main); }
 #results-filter { border-radius: 20px; padding: 5px 12px; }
 a.btn { text-decoration: none; }
+.ocr-models { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+.ocr-model { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: .9rem; }
+.ocr-model:hover { background: var(--hover-bg); }
+.ocr-model.off { opacity: .75; }

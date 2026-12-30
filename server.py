@@ -25,18 +25,40 @@ log = logging.getLogger("server")
 _fitz_lock = threading.Lock()  # PyMuPDF לא בטוחה לכמה חוטים
 
 
+_HF = "https://huggingface.co/HeOCR/%s/resolve/%s/%s.traineddata"
+# קובצי שפה לזיהוי טקסט. כולם רצים ב-Tesseract שמובנה ב-PyMuPDF, בלי התקנה נוספת.
+# מודלי HeOCR (heocr.org) הם כוונון של המודל העברי של Tesseract על סריקות עבריות, ברישיון Apache-2.0.
+# הכתובות קבועות לגרסה מסוימת, וכל קובץ נבדק ב-sha256 לפני שמירה.
 OCR_MODELS = {
-    # קובץ השפה העברית של Tesseract (tessdata_best, רישיון Apache-2.0). כ-3.7 מגה.
-    "heb": ("https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/heb.traineddata",
-            "dbaa827aea6bc21215638447f17783a1004987c2d0bf5573d111fee397abdae5"),
+    "heocr_oldprint": {
+        "title": "דפוס ישן (HeOCR)", "desc": "ספרי קודש וספרים ישנים סרוקים", "mb": 5.7,
+        "url": _HF % ("heocr-tess-oldprint", "57d1addb7dd5bfc4c1ef94c0862f4a75990a75ba", "heocr-tess-oldprint-v1.2"),
+        "sha": "a60a51ca5764d02b632d43dde2dd04dd307d4e055f44eab098a5daca2c927ebf"},
+    "heocr_modern": {
+        "title": "מודרני (HeOCR)", "desc": "ספרים ומסמכים חדשים", "mb": 5.7,
+        "url": _HF % ("heocr-tess-modern", "e1467be8efaba0b2878a31d878eb2085eb70548c", "heocr-tess-modern-v1.0"),
+        "sha": "17b957f3998d334efda3208bdd49e334e7c4d4da760291e73fec7b013d5ca680"},
+    "heocr_pointed": {
+        "title": "מנוקד (HeOCR)", "desc": "טקסט עם ניקוד", "mb": 5.7,
+        "url": _HF % ("heocr-tess-pointed", "729d1dd7202b29dae8985bcaa229788aa13c0256", "heocr-tess-pointed-v1.0"),
+        "sha": "55440680250a183c875211ae18d5b502cccfe761ef3fbd9121a1fda236418bdb"},
+    "heocr_literature": {
+        "title": "ספרות (HeOCR)", "desc": "ספרות וטקסט רציף", "mb": 5.7,
+        "url": _HF % ("heocr-tess-literature", "ccac07846d66dcf6d408df3633a561916ea0b6b8", "heocr-tess-literature-v1.1"),
+        "sha": "bd371300fb4b33c13a5c9cf17f40da9e36e1cc05e2430ced3ddb92ac7fc95083"},
+    "heb": {
+        "title": "Tesseract הרגיל", "desc": "המודל העברי המקורי של Tesseract", "mb": 3.7,
+        "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/heb.traineddata",
+        "sha": "dbaa827aea6bc21215638447f17783a1004987c2d0bf5573d111fee397abdae5"},
 }
+DEFAULT_OCR_MODEL = "heocr_oldprint"
 
 
 def ocr_options(cfg):
     """(תיקיית tessdata, שפה) אם זיהוי טקסט מופעל ויש קובץ שפה מתאים, אחרת None."""
     if not cfg.get("ocr_enabled"):
         return None
-    lang = cfg.get("ocr_lang") or "heb"
+    lang = cfg.get("ocr_lang") or DEFAULT_OCR_MODEL
     have = set(idx.ocr_languages(config.TESSDATA_DIR))
     parts = [x for x in lang.split("+") if x]
     if not parts or not all(x in have for x in parts):
@@ -287,8 +309,13 @@ def create_app(state):
     # ---------- זיהוי טקסט (OCR), אופציונלי ----------
     @app.route("/api/ocr")
     def api_ocr():
-        return jsonify(enabled=bool(state.cfg.get("ocr_enabled")), lang=state.cfg.get("ocr_lang", "heb"),
-                       languages=idx.ocr_languages(config.TESSDATA_DIR),
+        have = idx.ocr_languages(config.TESSDATA_DIR)
+        models = [dict(name=k, title=v["title"], desc=v["desc"], mb=v["mb"], installed=k in have)
+                  for k, v in OCR_MODELS.items()]
+        extra = [x for x in have if x not in OCR_MODELS]  # קבצים שהמשתמש הוסיף בעצמו
+        return jsonify(enabled=bool(state.cfg.get("ocr_enabled")),
+                       lang=state.cfg.get("ocr_lang") or DEFAULT_OCR_MODEL,
+                       models=models, extra=extra, languages=have,
                        ready=ocr_options(dict(state.cfg, ocr_enabled=True)) is not None,
                        folder=config.TESSDATA_DIR)
 
@@ -297,10 +324,10 @@ def create_app(state):
         """מוריד את קובץ השפה העברית, ובודק שהוא זהה לקובץ המקורי (sha256)."""
         import hashlib
         import urllib.request
-        name = body().get("lang", "heb")
+        name = body().get("lang", DEFAULT_OCR_MODEL)
         if name not in OCR_MODELS:
             abort(400)
-        url, sha = OCR_MODELS[name]
+        url, sha = OCR_MODELS[name]["url"], OCR_MODELS[name]["sha"]
         try:
             with urllib.request.urlopen(url, timeout=120) as r:
                 data = r.read(50 * 1024 * 1024)

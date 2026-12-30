@@ -34,7 +34,7 @@ DEFAULTS = {
     "auto_index": True,    # אינדוקס ברקע מיד אחרי הסריקה
     "port": DEFAULT_PORT,
     "ocr_enabled": False,  # זיהוי טקסט בספרים סרוקים, רק אם המשתמש בחר
-    "ocr_lang": "heb",
+    "ocr_lang": "",        # ריק = מודל ברירת המחדל (דפוס ישן של HeOCR)
 }
 
 _lock = threading.Lock()

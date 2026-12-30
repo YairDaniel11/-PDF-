@@ -161,15 +161,13 @@
       </div>
       <div class="section col">
         <label class="check"><input type="checkbox" id="opt-ocr"> זיהוי טקסט בספרים סרוקים (OCR), כדי שיימצאו בחיפוש</label>
-        <p class="muted">רץ ברקע אחרי האינדוקס הרגיל, ולוקח כשנייה לכל עמוד. צריך קובץ שפה, פעם אחת.</p>
+        <p class="muted">רץ ברקע אחרי האינדוקס הרגיל, ולוקח כשנייה לכל עמוד. בוחרים מודל ומורידים אותו פעם אחת (כ-6 מגה).</p>
+        <div id="ocr-models" class="ocr-models"></div>
         <div class="row">
           <span id="ocr-state" class="muted grow"></span>
-          <button class="btn btn-small" id="btn-ocr-download" type="button">הורדת קובץ השפה העברית (3.7 מגה)</button>
+          <button class="btn btn-small" id="btn-ocr-folder" type="button" title="אפשר להוסיף שם קובצי traineddata נוספים, למשל מודל לכתב רש&quot;י">תיקיית קובצי השפה</button>
         </div>
-        <div class="row">
-          <label>שפה: <select id="opt-ocr-lang"></select></label>
-          <button class="btn btn-small" id="btn-ocr-folder" type="button" title="אפשר להוסיף שם קובצי שפה נוספים, למשל מודל לכתב רש&quot;י">תיקיית קובצי השפה</button>
-        </div>
+      </div>
       </div>
       <div class="section col">
         <button class="btn" id="btn-problems" type="button">ספרים שלא נמצאים בחיפוש (סרוקים או פגומים)</button>

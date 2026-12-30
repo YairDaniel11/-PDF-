@@ -296,9 +296,17 @@ def teardown_module(module):
 TESSDATA = os.environ.get("APDF_TESSDATA", "")
 
 
-@pytest.mark.skipif(not os.path.exists(os.path.join(TESSDATA, "heb.traineddata")),
-                    reason="אין קובץ שפה עברית לזיהוי טקסט")
-def test_ocr_scanned_book(tmp_path):
+def _ocr_models():
+    try:
+        return sorted(f[:-12] for f in os.listdir(TESSDATA) if f.endswith(".traineddata")) or ["none"]
+    except OSError:
+        return ["none"]
+
+
+@pytest.mark.parametrize("model", _ocr_models())
+def test_ocr_scanned_book(tmp_path, model):
+    if model == "none":
+        pytest.skip("אין קובץ שפה לזיהוי טקסט")
     lib = tmp_path / "lib"
     lib.mkdir()
     src = fitz.open()
@@ -314,9 +322,17 @@ def test_ocr_scanned_book(tmp_path):
     ix.scan([str(lib)])
     ix.index()
     assert results(db, "השמים") == []
-    ix.ocr = lambda: (TESSDATA, "heb")
+    ix.ocr = lambda: (TESSDATA, model)
     ix.index()
     assert ("סרוק.pdf", 1) in results(db, "השמים")
     with db.read() as conn:
         flags = conn.execute("SELECT flags FROM files").fetchone()[0]
     assert flags & database.FLAG_OCR
+
+
+def test_api_ocr_lists_models(client):
+    c, _ = client
+    o = c.get("/api/ocr").get_json()
+    names = [m["name"] for m in o["models"]]
+    assert "heocr_oldprint" in names and "heb" in names
+    assert o["lang"] == "heocr_oldprint" and o["enabled"] is False

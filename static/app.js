@@ -126,7 +126,6 @@ function bindUi() {
   $('btn-about').addEventListener('click', () => showModal('about-modal'));
   $('btn-clear-index').addEventListener('click', clearIndex);
   $('btn-backup').addEventListener('click', backupIndex);
-  $('btn-ocr-download').addEventListener('click', downloadOcr);
   $('btn-ocr-folder').addEventListener('click', () => api('/api/ocr/folder', {}).catch(() => {}));
   $('btn-restore').addEventListener('click', restoreIndex);
   $('btn-problems').addEventListener('click', showProblems);
@@ -754,7 +753,7 @@ function setTheme(m) {
 async function saveSettings() {
   const settings = { paths: state.editPaths, theme_mode: state.theme, auto_index: $('opt-auto-index').checked,
     ocr_enabled: $('opt-ocr').checked };
-  if ($('opt-ocr-lang').value) settings.ocr_lang = $('opt-ocr-lang').value;
+  if (selectedOcrModel()) settings.ocr_lang = selectedOcrModel();
   const res = await api('/api/settings', settings);
   setTimeout(pollStatus, 800);
   state.paths = res.paths;
@@ -815,26 +814,44 @@ async function loadOcr() {
   let o;
   try { o = await api('/api/ocr'); } catch (e) { return; }
   $('opt-ocr').checked = o.enabled;
-  const sel = $('opt-ocr-lang');
-  sel.textContent = '';
-  const langs = o.languages.slice();
-  if (langs.includes('heb') && langs.includes('eng')) langs.push('heb+eng');
-  langs.forEach((l) => sel.append(el('option', { value: l, text: l === 'heb' ? 'עברית (heb)' : l === 'heb+eng' ? 'עברית ואנגלית' : l })));
-  if (langs.includes(o.lang)) sel.value = o.lang;
-  sel.disabled = !langs.length;
-  const hasHeb = o.languages.includes('heb');
-  $('ocr-state').textContent = hasHeb ? 'קובץ השפה העברית מותקן.' : 'קובץ השפה העברית עוד לא הורד.';
-  $('btn-ocr-download').hidden = hasHeb;
+  const box = $('ocr-models');
+  box.textContent = '';
+  const entries = o.models.map((m) => ({ ...m, custom: false }))
+    .concat(o.extra.map((x) => ({ name: x, title: x, desc: 'קובץ שהוספת', installed: true, custom: true })));
+  entries.forEach((m) => {
+    const radio = el('input', { type: 'radio', name: 'ocr-model', value: m.name, disabled: !m.installed });
+    radio.checked = m.name === o.lang && m.installed;
+    const row = el('label', { class: 'ocr-model' + (m.installed ? '' : ' off') }, radio,
+      el('span', { class: 'grow' }, el('b', { text: m.title }), ' · ', el('span', { class: 'muted', text: m.desc })));
+    if (!m.installed) {
+      const dl = el('button', { class: 'btn btn-small', type: 'button', text: `הורדה (${m.mb} מגה)` });
+      dl.addEventListener('click', (e) => { e.preventDefault(); downloadOcr(m.name, dl); });
+      row.append(dl);
+    }
+    box.append(row);
+  });
+  const any = entries.some((m) => m.installed);
+  $('ocr-state').textContent = any ? '' : 'עוד לא הורד אף מודל. מומלץ "דפוס ישן" לספרים סרוקים.';
 }
 
-async function downloadOcr() {
-  const b = $('btn-ocr-download');
-  b.disabled = true;
-  $('ocr-state').textContent = 'מוריד...';
+function selectedOcrModel() {
+  const r = document.querySelector('input[name="ocr-model"]:checked');
+  return r ? r.value : '';
+}
+
+async function downloadOcr(name, btn) {
+  btn.disabled = true;
+  btn.textContent = 'מוריד...';
   try {
-    const r = await api('/api/ocr/download', { lang: 'heb' });
-    if (r.status !== 'ok') $('ocr-state').textContent = r.message || 'ההורדה נכשלה.';
-    else { await loadOcr(); $('opt-ocr').checked = true; }
-  } catch (e) { $('ocr-state').textContent = 'ההורדה נכשלה.'; }
-  b.disabled = false;
+    const r = await api('/api/ocr/download', { lang: name });
+    if (r.status !== 'ok') { $('ocr-state').textContent = r.message || 'ההורדה נכשלה.'; btn.disabled = false; btn.textContent = 'נסה שוב'; return; }
+    await loadOcr();
+    const radio = document.querySelector(`input[name="ocr-model"][value="${name}"]`);
+    if (radio) radio.checked = true;
+    $('opt-ocr').checked = true;
+  } catch (e) {
+    $('ocr-state').textContent = 'ההורדה נכשלה.';
+    btn.disabled = false;
+    btn.textContent = 'נסה שוב';
+  }
 }

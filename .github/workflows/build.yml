@@ -28,8 +28,7 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Unit tests
         run: |
-          mkdir -p "$RUNNER_TEMP/tessdata"
-          curl -sSL -o "$RUNNER_TEMP/tessdata/heb.traineddata" https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/heb.traineddata
+          python tools/fetch_ocr_models.py "$RUNNER_TEMP/tessdata"
           APDF_TESSDATA="$RUNNER_TEMP/tessdata" python -m pytest -q tests
       - name: Browser test
         run: python tests/e2e_browser.py
