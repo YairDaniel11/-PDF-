@@ -63,13 +63,14 @@ def library():
         "וַיְכֻלּוּ הַשָּׁמַיִם וְהָאָרֶץ ביום השביעי שבת",
         "ספר החוכמה והשבת הגדולה",
     ])
-    make_pdf(os.path.join(lib, "שו\"ע.pdf"), ["הלכות שבת ושבתאי בשבת", "מלאכות אסורות ביום שבת קודש"])
+    make_pdf(os.path.join(lib, "שו״ע.pdf"), ["הלכות שבת ושבתאי בשבת", "מלאכות אסורות ביום שבת קודש"])
     make_pdf(os.path.join(lib, "סרוק.pdf"), ["", ""])
     make_pdf(os.path.join(lib, "הפוך.pdf"), ["אלהים עשה את השמים ואת הארץ מן הים"], visual=True)
     with open(os.path.join(lib, "פגום.pdf"), "wb") as f:
         f.write(b"%PDF-1.4 this is not really a pdf")
-    os.makedirs(os.path.join(lib, "<img src=x onerror=alert(1)>"), exist_ok=True)
-    make_pdf(os.path.join(lib, "<img src=x onerror=alert(1)>", "x.pdf"), ["<script>alert(1)</script> טקסט"])
+    bad = "<img src=x onerror=alert(1)>" if os.name != "nt" else "x' onerror='alert(1)"  # ב-Windows אסור < > בשמות
+    os.makedirs(os.path.join(lib, bad), exist_ok=True)
+    make_pdf(os.path.join(lib, bad, "x.pdf"), ["<script>alert(1)</script> טקסט"])
     db = database.Database(os.path.join(TMP, "test.db"))
     ix = indexer.Indexer(db, os.path.join(TMP, "tree.json"))
     assert ix.scan([lib])
@@ -124,11 +125,11 @@ def test_search_ignores_niqqud(library):
 def test_search_prefix_letters(library):
     _, db, _ = library
     r = results(db, "שבת")
-    assert ("שו\"ע.pdf", 1) in r          # "שבת", "בשבת"
+    assert ("שו״ע.pdf", 1) in r          # "שבת", "בשבת"
     assert ("בראשית.pdf", 3) in r         # "והשבת"
     # "שבתאי" לבדו לא נחשב התאמה במצב מילה
     hits = search.search(db, "שבת")["results"]
-    page1 = next(x for x in hits if x["name"] == "שו\"ע.pdf" and x["page"] == 1)
+    page1 = next(x for x in hits if x["name"] == "שו״ע.pdf" and x["page"] == 1)
     marked = [t for t, h in page1["snippet"] if h]
     assert "שבתאי" not in marked
 
@@ -136,16 +137,16 @@ def test_search_prefix_letters(library):
 def test_search_exact_and_part(library):
     _, db, _ = library
     assert ("בראשית.pdf", 3) not in results(db, "שבת", match="exact")
-    assert ("שו\"ע.pdf", 1) in results(db, "שבתא", match="part")
+    assert ("שו״ע.pdf", 1) in results(db, "שבתא", match="part")
 
 
 def test_search_combine_modes(library):
     _, db, _ = library
     assert results(db, "ברא השמים", combine="phrase") == []
     assert ("בראשית.pdf", 1) in results(db, "השמים ברא", combine="all")
-    assert set(results(db, "בראשית מלאכות", combine="any")) >= {("בראשית.pdf", 1), ("שו\"ע.pdf", 2)}
-    assert ("שו\"ע.pdf", 2) in results(db, "מלאכות קודש", combine="near", distance=5)
-    assert ("שו\"ע.pdf", 2) not in results(db, "מלאכות קודש", combine="near", distance=2)
+    assert set(results(db, "בראשית מלאכות", combine="any")) >= {("בראשית.pdf", 1), ("שו״ע.pdf", 2)}
+    assert ("שו״ע.pdf", 2) in results(db, "מלאכות קודש", combine="near", distance=5)
+    assert ("שו״ע.pdf", 2) not in results(db, "מלאכות קודש", combine="near", distance=2)
 
 
 def test_search_spelling(library):
@@ -263,7 +264,7 @@ def test_api_search_and_preview(client):
     c, db = client
     r = c.get("/api/search?q=" + "שבת").get_json()
     assert r["total"] >= 2
-    fid = file_id(db, "שו\"ע.pdf")
+    fid = file_id(db, "שו״ע.pdf")
     img = c.get("/api/preview/%d/1?q=%s" % (fid, "שבת"))
     assert img.status_code == 200 and img.data[:4] == b"\x89PNG"
     assert c.get("/api/preview/%d/99" % fid).status_code == 404
