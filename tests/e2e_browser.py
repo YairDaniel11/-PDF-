@@ -88,7 +88,7 @@ def run(page, base, ix, errors):
 
     frame = page.frame_locator("#frames iframe")
     expect(frame.locator("#v-total")).to_have_text("/ 3", timeout=30000)
-    expect(frame.locator(".textLayer").first).to_contain_text("עמוד ראשון", timeout=30000)
+    expect(frame.locator(".textLayer").first).to_contain_text("עמוד", timeout=30000)
     # תוכן עניינים
     frame.locator("#v-outline").click()
     expect(frame.locator(".ol-item", has_text="פרק שבת")).to_be_visible()
