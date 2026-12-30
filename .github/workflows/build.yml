@@ -36,7 +36,9 @@ jobs:
         if: always()
         with:
           name: e2e-screenshot
-          path: e2e-screenshot.png
+          path: |
+            e2e-screenshot.png
+            e2e-settings.png
           if-no-files-found: ignore
 
   windows:

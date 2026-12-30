@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>מציג PDF מתקדם</title>
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="icon" type="image/x-icon" sizes="256x256" href="/favicon.ico">
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 <script src="/static/app.js?v={{ version }}" defer></script>
 </head>
@@ -144,7 +144,7 @@
         <button class="btn grow" id="btn-add-path" type="button">+ בחירת תיקייה</button>
       </div>
       <div class="row">
-        <input type="text" id="path-input" dir="ltr" placeholder="או הדבק נתיב, למשל D:\ספרים">
+        <input type="text" id="path-input" dir="ltr" placeholder="או הדבק נתיב, למשל &#x2066;D:\ספרים&#x2069;">
         <button class="btn" id="btn-add-typed" type="button">הוסף</button>
       </div>
       <div class="section">
@@ -167,7 +167,6 @@
           <span id="ocr-state" class="muted grow"></span>
           <button class="btn btn-small" id="btn-ocr-folder" type="button" title="אפשר להוסיף שם קובצי traineddata נוספים, למשל מודל לכתב רש&quot;י">תיקיית קובצי השפה</button>
         </div>
-      </div>
       </div>
       <div class="section col">
         <button class="btn" id="btn-problems" type="button">ספרים שלא נמצאים בחיפוש (סרוקים או פגומים)</button>

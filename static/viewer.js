@@ -61,7 +61,9 @@ async function load() {
     wasmUrl: V + 'wasm/', iccUrl: V + 'iccs/',
     isEvalSupported: false, enableXfa: false,
   });
-  task.onProgress = ({ loaded, total }) => { if (total) message('טוען את הספר...', loaded / total); };
+  let opened = false;
+  // ההורדה ממשיכה ברקע גם אחרי שהספר נפתח, ואז אין להציג שוב את ההודעה
+  task.onProgress = ({ loaded, total }) => { if (total && !opened) message('טוען את הספר...', loaded / total); };
   task.onPassword = () => message('הקובץ מוגן בסיסמה ואי אפשר לפתוח אותו כאן.');
   try {
     pdfDocument = await task.promise;
@@ -69,6 +71,7 @@ async function load() {
     message('לא ניתן לפתוח את הקובץ. ייתכן שהוא פגום, נמחק או הועבר.');
     return;
   }
+  opened = true;
   message('');
   pdfViewer.setDocument(pdfDocument);
   linkService.setDocument(pdfDocument, null);

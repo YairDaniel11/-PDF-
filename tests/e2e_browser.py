@@ -126,8 +126,34 @@ def run(page, base, ix, errors):
     hist = page.evaluate("fetch('/api/history').then(r => r.json())")
     assert hist and hist[0]["page"] == 2, hist
 
-    # ערכת לילה
+    # הודעת הטעינה לא חוזרת אחרי שהספר נפתח
+    expect(frame.locator("#v-msg")).to_be_hidden(timeout=10000)
+
+    # סמל התוכנה
+    icon = page.evaluate("fetch(document.querySelector('link[rel=icon]').href).then(r => r.status + ' ' + r.headers.get('content-type'))")
+    assert icon.startswith("200 image/"), icon
+
+    # ערכת לילה, וכפתורי השמירה נמצאים בתוך חלון ההגדרות ונראים במסך
     page.locator("#btn-settings").click()
+    inside = page.evaluate("""() => {
+      const box = document.querySelector('#settings-modal .modal');
+      const btn = document.getElementById('btn-save-settings');
+      const r = box.getBoundingClientRect(), b = btn.getBoundingClientRect();
+      return box.contains(btn) && r.top >= 0 && r.bottom <= innerHeight && b.bottom <= r.bottom;
+    }""")
+    assert inside, "settings footer outside the modal"
+    # מסך נמוך של מחשב נייד: החלון עדיין שלם, וכפתור ערכת הנושא הימני לא חתוך
+    page.set_viewport_size({"width": 1366, "height": 650})
+    fits = page.evaluate("""() => {
+      const box = document.querySelector('#settings-modal .modal').getBoundingClientRect();
+      const area = document.querySelector('#settings-modal .modal-scroll-area').getBoundingClientRect();
+      const first = document.querySelector('.theme-btn[data-theme="0"]').getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight && first.right + 2 <= area.right;
+    }""")
+    page.locator("#settings-modal .modal-scroll-area").evaluate("e => e.scrollTop = 140")
+    page.screenshot(path=os.path.join(ROOT, "e2e-settings.png"))
+    assert fits, "settings modal does not fit or the theme button is cut"
+    page.set_viewport_size({"width": 1400, "height": 900})
     page.locator(".theme-btn[data-theme='2']").click()
     page.locator("#btn-save-settings").click()
     assert "t-2" in frame.locator("body").get_attribute("class")

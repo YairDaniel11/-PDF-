@@ -81,7 +81,8 @@ def _fix_mimetypes():
     מסרב לטעון את המציג. קובעים את הסוגים במפורש."""
     import mimetypes
     for ext, kind in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"),
-                      (".wasm", "application/wasm"), (".svg", "image/svg+xml"), (".json", "application/json")):
+                      (".wasm", "application/wasm"), (".svg", "image/svg+xml"), (".json", "application/json"),
+                      (".ico", "image/x-icon")):
         mimetypes.add_type(kind, ext)
 
 
