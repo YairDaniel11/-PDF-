@@ -80,6 +80,7 @@ async function load() {
 }
 
 eventBus.on('pagesinit', () => {
+  console.log('pagesinit', startPage, JSON.stringify(query));
   pdfViewer.currentScaleValue = localStorage.getItem('zoom') || 'page-width';
   pdfViewer.currentPageNumber = Math.min(startPage, pdfDocument.numPages);
   if (query) {
@@ -173,6 +174,7 @@ eventBus.on('updatefindcontrolstate', ({ state, matchesCount }) => {
   if (state === viewerLib.FindState.NOT_FOUND) $('v-find-count').textContent = 'לא נמצא';
   else showCount(matchesCount);
 });
+eventBus.on('updatefindcontrolstate', (e) => console.log('findstate', e.state, JSON.stringify(e.matchesCount)));
 function showCount(mc) {
   if (!mc || !mc.total) return;
   $('v-find-count').textContent = `${mc.current} מתוך ${mc.total}`;

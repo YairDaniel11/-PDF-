@@ -76,7 +76,7 @@ def main():
 
 
 def run(page, base, ix, errors):
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else print("console:", m.text))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(base)
 
@@ -116,6 +116,9 @@ def run(page, base, ix, errors):
     expect(img).to_be_visible(timeout=15000)
     page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=img.element_handle(), timeout=15000)
     card.dblclick()
+    time.sleep(3)
+    print("frame src:", page.evaluate("[...document.querySelectorAll('#frames iframe')].map(f => f.src)"))
+    print("find box:", frame.locator("#v-find").input_value(), "| count:", frame.locator("#v-find-count").inner_text())
     expect(frame.locator("#v-find-count")).to_contain_text("מתוך", timeout=20000)
     expect(frame.locator(".textLayer .highlight").first).to_be_visible(timeout=20000)
 
