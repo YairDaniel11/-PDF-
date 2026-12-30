@@ -1,64 +1,37 @@
 @echo off
 chcp 65001 > nul
 title בניית מציג PDF מתקדם
+cd /d "%~dp0"
 
-echo ============================================
-echo        בניית מציג PDF מתקדם
-echo ============================================
-echo.
-
-REM בדיקה שפייתון מותקן
 python --version > nul 2>&1
 if errorlevel 1 (
-    echo שגיאה: פייתון לא נמצא! אנא התקן Python ונסה שוב.
+    echo שגיאה: Python לא נמצא. יש להתקין Python 3.10 ומעלה.
     pause
     exit /b 1
 )
 
-REM בדיקה שPyInstaller מותקן
-python -m PyInstaller --version > nul 2>&1
-if errorlevel 1 (
-    echo מתקין PyInstaller...
-    pip install pyinstaller
-    if errorlevel 1 (
-        echo שגיאה בהתקנת PyInstaller!
-        pause
-        exit /b 1
-    )
-)
+echo [1/4] מתקין ספריות...
+python -m pip install -r requirements-build.txt || goto :fail
 
-REM ניקוי תיקיות בניה ישנות
-echo מנקה קבצי בניה ישנים...
-if exist "build" rmdir /s /q "build"
-if exist "dist" rmdir /s /q "dist"
+echo [2/4] מוריד את PDF.js...
+python tools\fetch_pdfjs.py || goto :fail
+
+echo [3/4] בונה את התוכנה...
+if exist build rmdir /s /q build
+if exist dist\AdvancedPDF rmdir /s /q dist\AdvancedPDF
+python -m PyInstaller AdvancedPDF.spec --noconfirm || goto :fail
+
+echo [4/4] בונה תוכנת התקנה (אם Inno Setup מותקן)...
+set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if exist "%ISCC%" ("%ISCC%" installer.iss || goto :fail) else echo Inno Setup לא נמצא, מדלג. התוכנה מוכנה ב-dist\AdvancedPDF
 
 echo.
-echo מתחיל בניה... (זה יכול לקחת כמה דקות)
-echo.
-
-REM בניה עם הקובץ spec - עם --clean לניקוי cache מלא
-python -m PyInstaller app.spec --noconfirm --clean
-
-if errorlevel 1 (
-    echo.
-    echo ============================================
-    echo   שגיאה בבניה! בדוק את הפלט למעלה.
-    echo ============================================
-    pause
-    exit /b 1
-)
-
-echo.
-echo ============================================
-echo   הבניה הושלמה בהצלחה!
-echo   הקובץ נמצא בתיקיית dist\
-echo.
-echo   הערה: לשימוש ב-OCR יש להתקין Tesseract:
-echo   https://github.com/UB-Mannheim/tesseract/wiki
-echo ============================================
-echo.
-
-REM פתיחת תיקיית dist
+echo הבנייה הושלמה. הקבצים בתיקייה dist
 explorer dist
+exit /b 0
 
+:fail
+echo.
+echo שגיאה בבנייה. בדקו את ההודעות למעלה.
 pause
+exit /b 1

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>מציג PDF מתקדם</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/app.css?v={{ version }}">
+<script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body>
+<button id="exit-read-btn" class="read-overlay-btn" type="button">יציאה ממסך מלא (Esc)</button>
+
+<div id="loading" class="modal-overlay loading-overlay">
+  <div class="modal loading-box">
+    <div class="spinner"></div>
+    <h3 id="loading-text">טוען נתונים...</h3>
+  </div>
+</div>
+
+<header>
+  <button class="btn-icon" id="btn-sidebar" type="button" title="הצגה או הסתרה של עץ הספרים">
+    <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
+  <div class="app-title">מציג PDF מתקדם</div>
+  <span id="stats" class="badge">0 ספרים</span>
+  <span id="idx-mini" class="badge idx-mini" hidden></span>
+  <div class="spacer"></div>
+  <button class="btn btn-search" id="btn-search" type="button" title="חיפוש בתוכן (Ctrl+Shift+F)">חיפוש בתוכן הקבצים</button>
+  <input type="text" id="filter" placeholder="שם ספר לחיפוש..." autocomplete="off" title="סינון לפי שם (/)">
+  <button class="btn-icon" id="btn-history" type="button" title="היסטוריית קריאה">
+    <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.06 4.94l-1.42 1.42A8.95 8.95 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12z"/></svg></button>
+  <button class="btn-icon" id="btn-favorites" type="button" title="מועדפים">
+    <svg viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg></button>
+  <button class="btn-icon" id="btn-refresh" type="button" title="סריקת הספרייה מחדש">
+    <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
+  <button class="btn-icon" id="btn-settings" type="button" title="הגדרות">
+    <svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg></button>
+  <div class="sep"></div>
+  <button class="btn btn-primary btn-round" id="btn-read" type="button" title="מסך מלא (F11)">מסך מלא</button>
+</header>
+
+<div class="container">
+  <nav id="sidebar" class="sidebar"><div id="tree" class="tree-container"></div></nav>
+  <main class="viewer">
+    <div id="tabs" class="tabs" hidden></div>
+    <div id="welcome">
+      <h1>בחר ספר לקריאה</h1>
+      <p>בחר ספר מהעץ, או חפש בתוכן הספרים.</p>
+      <div id="first-run" hidden>
+        <p>עוד לא נבחרו תיקיות לספרייה.</p>
+        <button class="btn btn-primary" id="btn-first-folder" type="button">+ בחירת תיקייה</button>
+      </div>
+      <button id="resume-btn" class="welcome-resume-btn" type="button" hidden>המשך קריאה מאיפה שעצרת</button>
+      <div id="recent" class="recent"></div>
+    </div>
+    <div id="frames" class="frames" hidden></div>
+  </main>
+</div>
+
+<!-- חיפוש בתוכן -->
+<div id="search-modal" class="modal-overlay">
+  <div class="modal search-modal">
+    <div class="modal-head">
+      <h2>חיפוש בתוכן הקבצים <span id="results-count" class="count"></span></h2>
+      <button class="btn btn-primary btn-small" data-close="search-modal" type="button">סגור</button>
+    </div>
+    <div class="search-container">
+      <input type="text" id="query" list="search-history" placeholder="הקלד מילה או ביטוי לחיפוש..." autocomplete="off">
+      <datalist id="search-history"></datalist>
+      <button class="btn-primary search-btn-absolute" id="btn-do-search" type="button">חפש</button>
+    </div>
+    <div class="search-options">
+      <label>התאמה:
+        <select id="opt-match">
+          <option value="word">מילה (כולל אותיות שימוש)</option>
+          <option value="part">גם חלק ממילה</option>
+          <option value="exact">מילה מדויקת בלבד</option>
+        </select></label>
+      <label>מילים:
+        <select id="opt-combine">
+          <option value="phrase">ביטוי ברצף</option>
+          <option value="all">כל המילים בעמוד</option>
+          <option value="any">אחת המילים</option>
+          <option value="near">מילים קרובות</option>
+        </select></label>
+      <label id="near-box" hidden>עד <input type="number" id="opt-distance" min="1" max="100" value="10"> מילים זו מזו</label>
+      <label class="check" title="מוצא גם כתיב מלא וגם חסר, למשל חכמה וחוכמה. החיפוש איטי יותר."><input type="checkbox" id="opt-spelling"> כתיב מלא וחסר</label>
+      <label>אורך הקטע:
+        <select id="opt-context">
+          <option value="15">קצר</option>
+          <option value="30" selected>בינוני</option>
+          <option value="70">ארוך</option>
+        </select></label>
+      <label>היכן:
+        <select id="opt-scope"><option value="">בכל הספרייה</option></select></label>
+      <span class="hint">לחיצה: תצוגה מקדימה · לחיצה כפולה: פתיחת הספר בעמוד</span>
+    </div>
+    <div id="index-note" class="index-note" hidden></div>
+    <div id="book-filters" hidden></div>
+    <input type="text" id="results-filter" placeholder="סינון התוצאות לפי שם הספר..." autocomplete="off" hidden>
+    <div id="results" class="results-area"><div class="empty">התוצאות יופיעו כאן...</div></div>
+    <div id="idx-status" class="idx-status" hidden>
+      <div class="progress-bar"><div id="idx-bar" class="progress-val"></div></div>
+      <button class="stop-btn" id="btn-stop-index" type="button">עצור אינדוקס</button>
+      <div id="idx-msg" class="idx-msg">מאנדקס...</div>
+    </div>
+  </div>
+</div>
+
+<!-- מועדפים / היסטוריה -->
+<div id="list-modal" class="modal-overlay">
+  <div class="modal list-modal">
+    <div class="modal-head">
+      <h2 id="list-title"></h2>
+      <div class="row">
+        <button class="btn btn-small" id="btn-clear-history" type="button" hidden>ניקוי ההיסטוריה</button>
+        <button class="btn btn-primary btn-small" data-close="list-modal" type="button">סגור</button>
+      </div>
+    </div>
+    <div id="list-content" class="results-area"></div>
+  </div>
+</div>
+
+<!-- ספרים בלי טקסט / עם שגיאה -->
+<div id="problems-modal" class="modal-overlay">
+  <div class="modal list-modal">
+    <div class="modal-head">
+      <h2>ספרים שלא נמצאים בחיפוש</h2>
+      <button class="btn btn-primary btn-small" data-close="problems-modal" type="button">סגור</button>
+    </div>
+    <p class="muted">ספר סרוק (תמונות בלי שכבת טקסט) נפתח ונקרא כרגיל, אבל אי אפשר לחפש בתוכו.</p>
+    <div id="problems-content" class="results-area"></div>
+  </div>
+</div>
+
+<!-- הגדרות -->
+<div id="settings-modal" class="modal-overlay">
+  <div class="modal settings-modal">
+    <h2>הגדרות ספרייה</h2>
+    <div class="modal-scroll-area">
+      <p class="muted">התיקיות שהתוכנה סורקת:</p>
+      <ul id="paths" class="paths"></ul>
+      <div class="row">
+        <button class="btn grow" id="btn-add-path" type="button">+ בחירת תיקייה</button>
+      </div>
+      <div class="row">
+        <input type="text" id="path-input" dir="ltr" placeholder="או הדבק נתיב, למשל D:\ספרים">
+        <button class="btn" id="btn-add-typed" type="button">הוסף</button>
+      </div>
+      <div class="section">
+        <label class="bold">ערכת נושא:</label>
+        <div class="row">
+          <button class="btn theme-btn" data-theme="0" type="button">בהירה</button>
+          <button class="btn theme-btn" data-theme="1" type="button">כהה</button>
+          <button class="btn theme-btn theme-night" data-theme="2" type="button">לילה (היפוך צבעים בספר)</button>
+        </div>
+      </div>
+      <div class="section col">
+        <label class="check"><input type="checkbox" id="opt-auto-index"> אינדוקס אוטומטי ברקע אחרי כל סריקה</label>
+        <label class="check"><input type="checkbox" id="opt-new-tab"> לפתוח כל ספר בלשונית חדשה</label>
+      </div>
+      <div class="section col">
+        <button class="btn" id="btn-problems" type="button">ספרים שלא נמצאים בחיפוש (סרוקים או פגומים)</button>
+        <a class="btn" href="/api/export.csv" download="library.csv">ייצוא רשימת הספרים לאקסל (CSV)</a>
+        <button class="btn" id="btn-about" type="button">ⓘ אודות התוכנה</button>
+        <div class="row">
+          <button class="btn grow" id="btn-backup" type="button">💾 גיבוי האינדקס</button>
+          <button class="btn grow" id="btn-restore" type="button">📂 שחזור מגיבוי</button>
+        </div>
+        <div id="backup-status" class="muted center"></div>
+        <button class="btn btn-danger" id="btn-clear-index" type="button">מחיקת אינדקס החיפוש ובנייה מחדש</button>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" data-close="settings-modal" type="button">ביטול</button>
+      <button class="btn btn-primary" id="btn-save-settings" type="button">שמור הגדרות</button>
+    </div>
+  </div>
+</div>
+
+<!-- אודות -->
+<div id="about-modal" class="modal-overlay top">
+  <div class="modal about-modal">
+    <h2 class="center">אודות התוכנה</h2>
+    <div class="center muted">התוכנה פותחה על ידי <strong>יאיר דניאל</strong> לשימוש אישי וחינמי</div>
+    <div class="modal-scroll-area">
+      <ul class="features">
+        <li>סריקה של תיקיות וקבצי PDF, כולל תתי־תיקיות</li>
+        <li>חיפוש בתוכן הספרים, בלי תלות בניקוד ועם אותיות שימוש</li>
+        <li>סימון מילות החיפוש בתוך הספר ותצוגה מקדימה של העמוד</li>
+        <li>חזרה לעמוד האחרון בכל ספר, תוכן עניינים, מועדפים והיסטוריה</li>
+        <li>עובד בלי חיבור לאינטרנט</li>
+      </ul>
+      <div class="center"><a href="https://github.com/YairDaniel123/-PDF-" target="_blank" rel="noopener" class="link-box">🔗 מאגר הגיטהאב של התוכנה</a></div>
+      <div class="center bold">גרסה {{ version }}</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary grow" data-close="about-modal" type="button">סגור</button>
+    </div>
+  </div>
+</div>
+<div id="ctx-menu" class="ctx-menu" hidden>
+  <button type="button" data-act="open">פתיחה</button>
+  <button type="button" data-act="tab">פתיחה בלשונית חדשה</button>
+  <button type="button" data-act="search">חיפוש בתוך הספר</button>
+  <button type="button" data-act="fav">הוספה או הסרה ממועדפים</button>
+  <button type="button" data-act="reveal">פתיחת התיקייה בסייר הקבצים</button>
+</div>
+</body>
+</html>

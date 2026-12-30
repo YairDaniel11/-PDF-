@@ -1,0 +1,115 @@
+# בדיקות ובנייה.
+# דחיפה לכל ענף: בדיקות + בניית קובץ התקנה כ"Artifact" (להורדה מדף ההרצה), בלי לפרסם גרסה.
+# גרסה (Release) מתפרסמת רק כשדוחפים תג בצורה v2.0 וכדומה.
+name: build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -r requirements-build.txt playwright
+          python tools/fetch_pdfjs.py
+          python -m playwright install --with-deps chromium
+      - name: Unit tests
+        run: python -m pytest -q tests
+      - name: Browser test
+        run: python tests/e2e_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshot
+          path: e2e-screenshot.png
+          if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -r requirements-build.txt
+          python tools/fetch_pdfjs.py
+      - name: Unit tests (Windows)
+        run: python -m pytest -q tests
+      - name: Build
+        run: python -m PyInstaller AdvancedPDF.spec --noconfirm
+      - name: Smoke test of the built program
+        shell: pwsh
+        run: |
+          $env:ADVANCEDPDF_NO_BROWSER = "1"
+          $env:ADVANCEDPDF_PORT = "5077"
+          $env:ADVANCEDPDF_DATA = "$env:RUNNER_TEMP\apdf"
+          # ספרייה לדוגמה, כדי לבדוק גם את האינדוקס בתהליכים נפרדים בתוכנה הבנויה
+          python -c "import os,json,pymupdf as f; d=os.environ['ADVANCEDPDF_DATA']; lib=os.path.join(os.environ['RUNNER_TEMP'],'lib'); os.makedirs(lib,exist_ok=True); os.makedirs(d,exist_ok=True); doc=f.open(); doc.new_page().insert_htmlbox(f.Rect(40,40,550,800),'<p dir=rtl>שלום עולם בדיקה</p>'); doc.save(os.path.join(lib,'test.pdf')); json.dump({'root_paths':[lib.replace(chr(92),'/')]}, open(os.path.join(d,'config.json'),'w'))"
+          $p = Start-Process -FilePath "dist\AdvancedPDF\AdvancedPDF.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $r = Invoke-RestMethod -Uri "http://127.0.0.1:5077/api/ping" -TimeoutSec 2
+              if ($r.app -eq "AdvancedPDF") { $ok = $true; break }
+            } catch {}
+          }
+          $indexed = 0
+          if ($ok) {
+            Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:5077/api/scan" -ContentType "application/json" -Body "{}" | Out-Null
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 1
+              $s = Invoke-RestMethod -Uri "http://127.0.0.1:5077/api/status"
+              $indexed = $s.counts.indexed
+              if ($indexed -ge 1) { break }
+            }
+            $res = Invoke-RestMethod -Uri ("http://127.0.0.1:5077/api/search?q=" + [uri]::EscapeDataString("עולם"))
+            Write-Host "indexed=$indexed results=$($res.total)"
+            if ($res.total -lt 1) { $ok = $false }
+          }
+          $html = (Invoke-WebRequest -Uri "http://127.0.0.1:5077/viewer?id=1" -UseBasicParsing).StatusCode
+          $js = (Invoke-WebRequest -Uri "http://127.0.0.1:5077/static/vendor/pdfjs/pdf.min.mjs" -UseBasicParsing).StatusCode
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok -or $indexed -lt 1 -or $html -ne 200 -or $js -ne 200) { Get-Content "$env:RUNNER_TEMP\apdf\app.log" -ErrorAction SilentlyContinue; exit 1 }
+      - name: Installer
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "2.0" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" installer.iss
+          Compress-Archive -Path dist\AdvancedPDF -DestinationPath dist\AdvancedPDF-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AdvancedPDF-windows
+          path: |
+            dist/Setup_AdvancedPDF.exe
+            dist/AdvancedPDF-portable.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AdvancedPDF-windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Setup_AdvancedPDF.exe AdvancedPDF-portable.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

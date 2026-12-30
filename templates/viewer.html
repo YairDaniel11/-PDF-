@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>מציג</title>
+<link rel="stylesheet" href="/static/vendor/pdfjs/pdf_viewer.css?v={{ version }}">
+<link rel="stylesheet" href="/static/viewer.css?v={{ version }}">
+<script type="module" src="/static/viewer.js?v={{ version }}"></script>
+</head>
+<body>
+<div id="toolbar">
+  <button id="v-outline" class="tb" type="button" title="תוכן עניינים">☰</button>
+  <div class="grp">
+    <button id="v-prev" class="tb" type="button" title="עמוד קודם (PageUp)">▲</button>
+    <input id="v-page" type="text" inputmode="numeric" title="מספר עמוד" autocomplete="off">
+    <span id="v-total" class="total">/ 0</span>
+    <button id="v-next" class="tb" type="button" title="עמוד הבא (PageDown)">▼</button>
+  </div>
+  <div class="grp">
+    <button id="v-zoom-out" class="tb" type="button" title="הקטנה (Ctrl -)">−</button>
+    <select id="v-zoom" title="גודל תצוגה">
+      <option value="page-width">רוחב העמוד</option>
+      <option value="page-fit">עמוד שלם</option>
+      <option value="auto">אוטומטי</option>
+      <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+      <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+      <option value="3">300%</option>
+      <option value="custom" hidden></option>
+    </select>
+    <button id="v-zoom-in" class="tb" type="button" title="הגדלה (Ctrl +)">+</button>
+    <button id="v-rotate" class="tb" type="button" title="סיבוב">⟳</button>
+    <button id="v-spread" class="tb" type="button" title="שני עמודים זה לצד זה">▯▯</button>
+  </div>
+  <div class="grp find">
+    <input id="v-find" type="text" placeholder="חיפוש בספר (Ctrl+F)" autocomplete="off">
+    <button id="v-find-prev" class="tb" type="button" title="ההתאמה הקודמת (Shift+Enter)">▲</button>
+    <button id="v-find-next" class="tb" type="button" title="ההתאמה הבאה (Enter)">▼</button>
+    <span id="v-find-count" class="total"></span>
+  </div>
+  <div class="spacer"></div>
+  <span id="v-title" class="title"></span>
+</div>
+<div id="main">
+  <aside id="outline" hidden><div class="ol-head">תוכן עניינים</div><div id="outline-tree"></div></aside>
+  <div id="viewerContainer" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
+</div>
+<div id="v-msg" hidden></div>
+</body>
+</html>

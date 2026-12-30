@@ -1,2 +1,2 @@
-flask
-PyMuPDF
+flask>=3.0,<4
+pymupdf>=1.24

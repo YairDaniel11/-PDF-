@@ -96,11 +96,17 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [5/5] בונה EXE עם PyInstaller...
+echo [5/5] מוריד את PDF.js ובונה עם PyInstaller...
+"%PYTHON_EXE%" tools\fetch_pdfjs.py
+if errorlevel 1 (
+    echo שגיאה: הורדת PDF.js נכשלה.
+    pause
+    exit /b 1
+)
 if exist "build" rmdir /s /q "build"
-if exist "dist\מציג PDF מתקדם.exe" del /q "dist\מציג PDF מתקדם.exe"
+if exist "dist\AdvancedPDF" rmdir /s /q "dist\AdvancedPDF"
 
-"%PYTHON_EXE%" -m PyInstaller app.spec --noconfirm
+"%PYTHON_EXE%" -m PyInstaller AdvancedPDF.spec --noconfirm
 if errorlevel 1 (
     echo.
     echo ============================================
